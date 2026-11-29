@@ -1,0 +1,4 @@
+client/index.html linguist-vendored
+plugins/*.js linguist-vendored
+android/*.sh linguist-vendored
+hardware/*.scad linguist-vendored
