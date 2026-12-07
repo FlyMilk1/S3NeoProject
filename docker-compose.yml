@@ -48,8 +48,9 @@ services:
     restart: unless-stopped
 
   openvoiceui:
-    image: ghcr.io/mcerqua/openvoiceui:latest
+    build: https://github.com/MCERQUA/OpenVoiceUI.git
     container_name: s3neo-openvoiceui
+    profiles: ["openvoiceui"]
     ports:
       - "${OPENVOICEUI_PORT:-5001}:5001"
     environment:
