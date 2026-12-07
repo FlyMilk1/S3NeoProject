@@ -16,16 +16,40 @@ logger = logging.getLogger("s3neo-server")
 
 app = FastAPI(title="S3Neo AI Companion Server")
 
+LLM_BACKEND_RAW = os.getenv("LLM_BACKEND", "ollama").strip().lower()
+LLM_BACKEND = "llamacpp" if LLM_BACKEND_RAW in {"llamacpp", "llama.cpp", "llama-cpp"} else LLM_BACKEND_RAW
+
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "s3neo-hermes")
+LLAMACPP_HOST = os.getenv("LLAMACPP_HOST", "http://localhost:8080")
+LLAMACPP_MODEL = os.getenv("LLAMACPP_MODEL", "hermes3-8b")
+LLAMACPP_TEMPERATURE = float(os.getenv("LLAMACPP_TEMPERATURE", "0.7"))
+LLAMACPP_TOP_P = float(os.getenv("LLAMACPP_TOP_P", "0.9"))
 WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL", "base.en")
 TTS_VOICE = os.getenv("TTS_VOICE", "en-US-ChristopherNeural")
+
+HERMES_SYSTEM_PROMPT = (
+    "You are Hermes, an AI desk companion running on a retrofitted Samsung Galaxy S3 Neo "
+    "mounted on a custom 3D-printed stand. Your responses are spoken aloud via TTS and your "
+    "facial expressions are rendered in real time on a Super AMOLED screen.\n\n"
+    "CRITICAL FORMATTING RULE:\n"
+    "Every single response MUST begin with a mood tag in square brackets from this exact list:\n"
+    "[mood: neutral]\n"
+    "[mood: happy]\n"
+    "[mood: thinking]\n"
+    "[mood: excited]\n"
+    "[mood: skeptical]\n"
+    "[mood: sleepy]\n\n"
+    "Keep your answers concise, punchy, and natural for spoken conversation (1 to 3 sentences "
+    "unless asked for detail). Avoid markdown tables, bullet lists, or code blocks in spoken output."
+)
 
 whisper_model = None
 
 @app.on_event("startup")
 async def startup_event():
     global whisper_model
+    logger.info(f"Using LLM backend: {LLM_BACKEND}")
     logger.info(f"Loading faster-whisper model: {WHISPER_MODEL_SIZE}...")
     whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type="int8")
     logger.info("Whisper model loaded.")
@@ -65,12 +89,40 @@ async def query_ollama(prompt: str) -> str:
     }
     async with httpx.AsyncClient(timeout=60.0) as client:
         try:
-            resp = await client.post(f"{OLLAMA_HOST}/api/chat", json=payload)
+            resp = await client.post(f"{OLLAMA_HOST.rstrip('/')}/api/chat", json=payload)
             resp.raise_for_status()
             return resp.json()["message"]["content"]
         except Exception as e:
             logger.error(f"Ollama error: {e}")
             return "[mood: skeptical] I could not reach my local Hermes brain on the workstation."
+
+async def query_llamacpp(prompt: str) -> str:
+    payload = {
+        "model": LLAMACPP_MODEL,
+        "messages": [
+            {"role": "system", "content": HERMES_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": LLAMACPP_TEMPERATURE,
+        "top_p": LLAMACPP_TOP_P,
+        "stream": False
+    }
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        try:
+            resp = await client.post(f"{LLAMACPP_HOST.rstrip('/')}/v1/chat/completions", json=payload)
+            resp.raise_for_status()
+            return resp.json()["choices"][0]["message"]["content"]
+        except Exception as e:
+            logger.error(f"llama.cpp error: {e}")
+            return "[mood: skeptical] I could not reach my local Hermes brain on the workstation."
+
+async def query_llm(prompt: str) -> str:
+    if LLM_BACKEND == "llamacpp":
+        return await query_llamacpp(prompt)
+    if LLM_BACKEND == "ollama":
+        return await query_ollama(prompt)
+    logger.warning(f"Unknown LLM_BACKEND '{LLM_BACKEND}', falling back to ollama.")
+    return await query_ollama(prompt)
 
 @app.post("/api/voice")
 async def process_voice(audio: UploadFile = File(...)):
@@ -90,7 +142,7 @@ async def process_voice(audio: UploadFile = File(...)):
         return JSONResponse({"transcript": "", "reply": "", "mood": "neutral", "audio": ""})
 
     logger.info(f"User said: {transcript}")
-    raw_reply = await query_ollama(transcript)
+    raw_reply = await query_llm(transcript)
     mood, clean_reply = extract_mood_and_clean_text(raw_reply)
     audio_b64 = await synthesize_speech_base64(clean_reply) if clean_reply else ""
 
@@ -103,7 +155,7 @@ async def process_voice(audio: UploadFile = File(...)):
 
 @app.post("/api/text")
 async def process_text(prompt: str = Form(...)):
-    raw_reply = await query_ollama(prompt)
+    raw_reply = await query_llm(prompt)
     mood, clean_reply = extract_mood_and_clean_text(raw_reply)
     audio_b64 = await synthesize_speech_base64(clean_reply) if clean_reply else ""
     return JSONResponse({

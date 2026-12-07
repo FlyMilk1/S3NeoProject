@@ -11,3 +11,5 @@ ollama_data/
 whisper_cache/
 *.stl
 .DS_Store
+.pytest_cache/
+

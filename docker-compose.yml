@@ -3,42 +3,63 @@ services:
     build: ./server
     container_name: s3neo-voice-server
     ports:
-      - "8000:8000"
+      - "${SERVER_PORT:-8000}:8000"
     volumes:
       - ./client:/app/client:ro
       - ./plugins:/app/plugins:ro
       - whisper_cache:/root/.cache/huggingface
     environment:
-      - OLLAMA_HOST=http://ollama:11434
-      - OLLAMA_MODEL=s3neo-hermes
-      - WHISPER_MODEL=base.en
-      - TTS_VOICE=en-US-ChristopherNeural
-    depends_on:
-      - ollama
+      - LLM_BACKEND=${LLM_BACKEND:-ollama}
+      - OLLAMA_HOST=${OLLAMA_HOST:-http://ollama:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-s3neo-hermes}
+      - LLAMACPP_HOST=${LLAMACPP_HOST:-http://llamacpp:8080}
+      - LLAMACPP_MODEL=${LLAMACPP_MODEL:-hermes3-8b}
+      - WHISPER_MODEL=${WHISPER_MODEL:-base.en}
+      - TTS_VOICE=${TTS_VOICE:-en-US-ChristopherNeural}
     restart: unless-stopped
 
   ollama:
     image: ollama/ollama:latest
     container_name: s3neo-ollama
+    profiles: ["ollama"]
     ports:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
     restart: unless-stopped
 
+  llamacpp:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: s3neo-llamacpp
+    profiles: ["llamacpp"]
+    ports:
+      - "${LLAMACPP_PORT:-8080}:8080"
+    volumes:
+      - ${LLAMACPP_MODELS_DIR:-./models}:/models
+    command:
+      - "-m"
+      - "/models/${LLAMACPP_GGUF_FILE:-Hermes-3-Llama-3.1-8B.Q4_K_M.gguf}"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8080"
+      - "-c"
+      - "${LLAMACPP_CTX_SIZE:-4096}"
+    restart: unless-stopped
+
   openvoiceui:
     image: ghcr.io/mcerqua/openvoiceui:latest
     container_name: s3neo-openvoiceui
     ports:
-      - "5001:5001"
+      - "${OPENVOICEUI_PORT:-5001}:5001"
     environment:
-      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_BASE_URL=${OLLAMA_HOST:-http://ollama:11434}
+      - OPENAI_API_BASE=${LLAMACPP_HOST:-http://llamacpp:8080}/v1
     volumes:
       - ./plugins:/app/custom_plugins:ro
-    depends_on:
-      - ollama
     restart: unless-stopped
 
 volumes:
   ollama_data:
   whisper_cache:
+

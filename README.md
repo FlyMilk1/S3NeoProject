@@ -1,6 +1,6 @@
 # S3NeoProject — Containerized Voice AI Companion & Desk Satellite
 
-Turn a legacy **Samsung Galaxy S3 Neo (`GT-I9301I` / `s3ve3g`)** into a dedicated, hands-free AI desk companion powered by **FastAPI**, **Docker Compose**, local open-source LLMs (**Hermes 3 8B** via **Ollama**), **Faster-Whisper** speech-to-text, **Edge-TTS**, and a custom 3D-printed OpenSCAD acoustic dock.
+Turn a legacy **Samsung Galaxy S3 Neo (`GT-I9301I` / `s3ve3g`)** into a dedicated, hands-free AI desk companion powered by **FastAPI**, **Docker Compose**, local open-source LLMs (**Hermes 3 8B** via **Ollama** or **llama.cpp**), **Faster-Whisper** speech-to-text, **Edge-TTS**, and a custom 3D-printed OpenSCAD acoustic dock.
 
 ---
 
@@ -10,8 +10,8 @@ Because the Samsung Galaxy S3 Neo runs a 32-bit ARM Cortex-A7 processor (`Snapdr
 
 ### Key Features
 
-- **Real-Time Voice & Text Pipeline (`server/main.py`):** Asynchronous **FastAPI** backend combining `int8` CPU-quantized **Faster-Whisper** transcription (`/api/voice`), local **Ollama (`hermes3:8b`)** chat inference, and streaming **Edge-TTS** base64 audio synthesis.
-- **Structured Mood & Sentiment Parsing (`server/Modelfile.hermes`):** Custom Ollama system prompt and server-side regex parser extract deterministic `[mood: neutral|happy|thinking|excited|skeptical|sleepy]` tags while stripping non-spoken formatting before TTS synthesis.
+- **Real-Time Voice & Text Pipeline (`server/main.py`):** Asynchronous **FastAPI** backend combining `int8` CPU-quantized **Faster-Whisper** transcription (`/api/voice`), local **Ollama (`hermes3:8b`)** or **llama.cpp (`llama-server`)** chat inference, and streaming **Edge-TTS** base64 audio synthesis.
+- **Structured Mood & Sentiment Parsing (`server/Modelfile.hermes`, `server/main.py`):** Custom system prompt and server-side regex parser extract deterministic `[mood: neutral|happy|thinking|excited|skeptical|sleepy]` tags while stripping non-spoken formatting before TTS synthesis.
 - **60 FPS Super AMOLED Face Client (`client/index.html`, `plugins/s3neo-amoled-eyes.js`):** Pure `#000000` black canvas shuts off unused Super AMOLED pixels completely while animating expressive eyes synced to mood tags and `Web Audio API` playback, plus an **OpenVoiceUI** plugin.
 - **Zero-Latency USB Provisioning & 24/7 Battery Protection (`android/`):**
   - `provision_s3neo.sh` configures `adb reverse tcp:8000 tcp:8000` (and `:5001`), routing traffic over USB `localhost` to bypass modern WebView microphone blocks on insecure LAN HTTP origins.
@@ -29,7 +29,7 @@ Because the Samsung Galaxy S3 Neo runs a 32-bit ARM Cortex-A7 processor (`Snapdr
 +-----------------------------------+                                            +-----------------------------------------+
 | - LineageOS Fullscreen Kiosk      |  1. POST /api/voice (.webm mic audio) ---> | - FastAPI Server (server/main.py :8000) |
 | - Super AMOLED Animated Face UI   |  <--- 2. JSON {transcript, reply, mood,    | - STT: Faster-Whisper (int8 CPU)        |
-| - 3D-Printed OpenSCAD Dock        |          base64 Edge-TTS audio}            | - LLM: Ollama (s3neo-hermes :11434)     |
+| - 3D-Printed OpenSCAD Dock        |          base64 Edge-TTS audio}            | - LLM: Ollama (:11434) or llama.cpp (:8080) |
 | - Root 65-75% Battery Limiter     |                                            | - Optional: OpenVoiceUI (:5001)         |
 +-----------------------------------+                                            +-----------------------------------------+
 ```
@@ -42,11 +42,12 @@ Because the Samsung Galaxy S3 Neo runs a 32-bit ARM Cortex-A7 processor (`Snapdr
 S3NeoProject/
 ├── README.md                        # Architecture & setup guide
 ├── .env.example                     # Environment configuration template
-├── docker-compose.yml               # Multi-container stack (FastAPI + Ollama + OpenVoiceUI)
+├── setup.sh                         # Setup script (--backend ollama|llamacpp)
+├── docker-compose.yml               # Multi-container stack (FastAPI + Ollama/llama.cpp + OpenVoiceUI)
 ├── server/
 │   ├── Dockerfile                   # Python 3.11 + FFmpeg container image
 │   ├── Modelfile.hermes             # Custom Ollama Modelfile for Hermes 3 8B mood tagging
-│   ├── main.py                      # FastAPI STT -> Ollama -> Mood Parser -> TTS pipeline
+│   ├── main.py                      # FastAPI STT -> Ollama/llama.cpp -> Mood Parser -> TTS pipeline
 │   └── requirements.txt             # Python dependencies (FastAPI, faster-whisper, httpx, edge-tts)
 ├── client/
 │   └── index.html                   # Pure-black Super AMOLED Face UI & Web Audio voice client
@@ -65,20 +66,22 @@ S3NeoProject/
 
 ### 1. Launch the Containerized Stack
 
-1. Copy the environment configuration if needed:
-   ```bash
-   cp .env.example .env
-   ```
-2. Start the Docker services (`s3neo-server`, `ollama`, and `openvoiceui`):
-   ```bash
-   docker compose up -d --build
-   ```
-3. Pull `hermes3:8b` and build the custom `s3neo-hermes` persona inside the Ollama container:
-   ```bash
-   docker exec -it s3neo-ollama ollama pull hermes3:8b
-   docker cp server/Modelfile.hermes s3neo-ollama:/tmp/Modelfile.hermes
-   docker exec -it s3neo-ollama ollama create s3neo-hermes -f /tmp/Modelfile.hermes
-   ```
+Use `setup.sh` and pass `--backend` to choose between **Ollama** (default) and **llama.cpp**:
+
+- **With Ollama:**
+  ```bash
+  chmod +x setup.sh
+  ./setup.sh --backend ollama --download-model
+  ```
+
+- **With llama.cpp:**
+  ```bash
+  chmod +x setup.sh
+  ./setup.sh --backend llamacpp --download-model
+  ```
+  *(Or place your own `.gguf` file in `./models/` and pass `--model <filename.gguf>`.)*
+
+You can also configure `.env` manually from `.env.example` (setting `LLM_BACKEND=llamacpp` and `COMPOSE_PROFILES=llamacpp`) and run `docker compose up -d --build`.
 
 ### 2. Provision the Samsung Galaxy S3 Neo (USB ADB)
 
