@@ -45,6 +45,42 @@ jobs:
         run: |
           docker compose --profile ollama config -q
           docker compose --profile llamacpp config -q
+          docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile ollama config -q
+          docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile llamacpp config -q
+
+  windows-scripts:
+    name: Windows PowerShell Script Tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check PowerShell script syntax
+        shell: pwsh
+        run: |
+          foreach ($file in @("setup.ps1", "android/provision_s3neo.ps1")) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_ }
+              exit 1
+            }
+          }
+
+      - name: Test setup.ps1 modes
+        shell: pwsh
+        run: |
+          .\setup.ps1 -Help | Out-Null
+          $tmp = Join-Path $env:RUNNER_TEMP "s3neo-ps1-test"
+          New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+          Copy-Item setup.ps1, .env.example $tmp
+          Push-Location $tmp
+          .\setup.ps1 -Backend llama.cpp -Model custom.gguf -Gpu -NoStart
+          $envText = Get-Content .env -Raw
+          if ($envText -notmatch "LLM_BACKEND=llamacpp") { throw "Missing LLM_BACKEND=llamacpp" }
+          if ($envText -notmatch "COMPOSE_PROFILES=llamacpp") { throw "Missing COMPOSE_PROFILES=llamacpp" }
+          if ($envText -notmatch "LLAMACPP_GGUF_FILE=custom.gguf") { throw "Missing LLAMACPP_GGUF_FILE=custom.gguf" }
+          if (-not (Test-Path (Join-Path $tmp "models"))) { throw "Missing models directory" }
+          Pop-Location
 
   docker-build:
     name: Build Server Docker Image

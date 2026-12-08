@@ -198,6 +198,18 @@ def test_text_and_voice_endpoints(monkeypatch):
     ):
         client = fastapi_testclient.TestClient(main.app)
 
+        health_resp = client.get("/health")
+        assert health_resp.status_code == 200
+        assert health_resp.json() == {
+            "status": "ok",
+            "llm_backend": "llamacpp",
+            "whisper_loaded": True,
+        }
+
+        index_resp = client.get("/")
+        assert index_resp.status_code == 200
+        assert "S3 Neo AI Companion" in index_resp.text
+
         text_resp = client.post("/api/text", data={"prompt": "hi"})
         assert text_resp.status_code == 200
         assert text_resp.json() == {

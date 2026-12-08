@@ -42,8 +42,10 @@ Because the Samsung Galaxy S3 Neo runs a 32-bit ARM Cortex-A7 processor (`Snapdr
 S3NeoProject/
 ├── README.md                        # Architecture & setup guide
 ├── .env.example                     # Environment configuration template
-├── setup.sh                         # Setup script (--backend ollama|llamacpp)
+├── setup.sh                         # Linux/macOS/WSL2 setup script (--backend ollama|llamacpp --gpu)
+├── setup.ps1                        # Windows PowerShell setup script (-Backend ollama|llamacpp -Gpu)
 ├── docker-compose.yml               # Multi-container stack (FastAPI + Ollama/llama.cpp + OpenVoiceUI)
+├── docker-compose.gpu.yml           # Optional NVIDIA GPU passthrough override for Ollama & llama.cpp
 ├── server/
 │   ├── Dockerfile                   # Python 3.11 + FFmpeg container image
 │   ├── Modelfile.hermes             # Custom Ollama Modelfile for Hermes 3 8B mood tagging
@@ -54,7 +56,8 @@ S3NeoProject/
 ├── plugins/
 │   └── s3neo-amoled-eyes.js         # Custom Super AMOLED eyes plugin for OpenVoiceUI
 ├── android/
-│   ├── provision_s3neo.sh           # ADB reverse port-forwarding & wake-lock provisioning
+│   ├── provision_s3neo.sh           # Linux/macOS/WSL2 ADB reverse port-forwarding & wake-lock script
+│   ├── provision_s3neo.ps1          # Windows PowerShell ADB reverse port-forwarding & wake-lock script
 │   └── battery_limiter.sh           # Root LineageOS daemon capping battery between 65% and 75%
 └── hardware/
     └── s3neo_stand.scad             # Parametric OpenSCAD 3D model for the acoustic dock
@@ -66,31 +69,63 @@ S3NeoProject/
 
 ### 1. Launch the Containerized Stack
 
-Use `setup.sh` and pass `--backend` to choose between **Ollama** (default) and **llama.cpp**:
+#### Windows (PowerShell — no WSL required)
+Requires [Docker Desktop for Windows](https://www.docker.com/products/docker-desktop/) (with the WSL2 backend enabled). Add `-Gpu` to load Hermes onto an NVIDIA GPU:
+
+- **With Ollama:**
+  ```powershell
+  .\setup.ps1 -Backend ollama -DownloadModel
+  # With NVIDIA GPU VRAM offloading:
+  .\setup.ps1 -Backend ollama -DownloadModel -Gpu
+  ```
+
+- **With llama.cpp:**
+  ```powershell
+  .\setup.ps1 -Backend llamacpp -DownloadModel
+  # With NVIDIA GPU VRAM offloading (CUDA):
+  .\setup.ps1 -Backend llamacpp -DownloadModel -Gpu
+  ```
+  *(Or place your own `.gguf` file in `.\models\` and pass `-Model <filename.gguf>`.)*
+
+> **AMD / Intel GPU on Windows:** Run Ollama or `llama-server` natively on Windows and point `OLLAMA_HOST=http://host.docker.internal:11434` (or `LLAMACPP_HOST=http://host.docker.internal:8080`) in `.env`.
+
+#### Linux / macOS / WSL2 (Bash)
+Add `--gpu` to load Hermes onto an NVIDIA GPU:
 
 - **With Ollama:**
   ```bash
   chmod +x setup.sh
   ./setup.sh --backend ollama --download-model
+  # With NVIDIA GPU VRAM offloading:
+  ./setup.sh --backend ollama --download-model --gpu
   ```
 
 - **With llama.cpp:**
   ```bash
   chmod +x setup.sh
   ./setup.sh --backend llamacpp --download-model
+  # With NVIDIA GPU VRAM offloading (CUDA):
+  ./setup.sh --backend llamacpp --download-model --gpu
   ```
   *(Or place your own `.gguf` file in `./models/` and pass `--model <filename.gguf>`.)*
 
-You can also configure `.env` manually from `.env.example` (setting `LLM_BACKEND=llamacpp` and `COMPOSE_PROFILES=llamacpp`) and run `docker compose up -d --build`.
+You can also configure `.env` manually from `.env.example` (setting `LLM_BACKEND=llamacpp` and `COMPOSE_PROFILES=llamacpp`) and run `docker compose up -d --build` (or include `-f docker-compose.gpu.yml` for NVIDIA GPU support).
 
 ### 2. Provision the Samsung Galaxy S3 Neo (USB ADB)
 
 Connect the device via USB with **USB Debugging** enabled, then run:
 
-```bash
-chmod +x android/provision_s3neo.sh
-./android/provision_s3neo.sh
-```
+- **Windows (PowerShell):**
+  *(Install Android Platform Tools once via `winget install Google.PlatformTools` if `adb` isn't installed.)*
+  ```powershell
+  .\android\provision_s3neo.ps1
+  ```
+
+- **Linux / macOS:**
+  ```bash
+  chmod +x android/provision_s3neo.sh
+  ./android/provision_s3neo.sh
+  ```
 
 For 24/7 operation on rooted LineageOS devices, deploy `android/battery_limiter.sh` as a background init script to maintain charge between 65% and 75%.
 

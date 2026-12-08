@@ -16,6 +16,8 @@ services:
       - LLAMACPP_MODEL=${LLAMACPP_MODEL:-hermes3-8b}
       - WHISPER_MODEL=${WHISPER_MODEL:-base.en}
       - TTS_VOICE=${TTS_VOICE:-en-US-ChristopherNeural}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
   ollama:

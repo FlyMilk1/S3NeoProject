@@ -68,3 +68,16 @@ def test_setup_invalid_backend_fails(tmp_path):
     )
     assert res.returncode != 0
     assert "Unsupported backend" in res.stderr
+
+
+def test_setup_gpu_flag_no_start(tmp_path):
+    work = _prepare_temp_repo(tmp_path)
+    res = subprocess.run(
+        ["bash", str(work / "setup.sh"), "--backend", "ollama", "--gpu", "--no-start"],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert "LLM_BACKEND=ollama" in (work / ".env").read_text()

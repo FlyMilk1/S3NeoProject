@@ -1,6 +1,8 @@
 client/index.html linguist-vendored
 plugins/*.js linguist-vendored
 android/*.sh linguist-vendored
+android/*.ps1 linguist-vendored
 hardware/*.scad linguist-vendored
 *.sh text eol=lf
+*.ps1 text eol=crlf
 .env.example text eol=lf

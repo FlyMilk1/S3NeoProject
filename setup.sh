@@ -7,6 +7,7 @@ cd "$SCRIPT_DIR"
 BACKEND="ollama"
 MODEL=""
 DOWNLOAD_MODEL=false
+GPU=false
 NO_START=false
 
 DEFAULT_LLAMACPP_GGUF="Hermes-3-Llama-3.1-8B.Q4_K_M.gguf"
@@ -22,12 +23,14 @@ Options:
   -b, --backend <ollama|llamacpp>   LLM backend to use (default: ollama; also accepts llama.cpp)
   -m, --model <name_or_gguf>        Model name for Ollama or GGUF filename for llama.cpp
       --download-model              Download/pull the model during setup
+      --gpu                         Enable NVIDIA GPU passthrough (docker-compose.gpu.yml)
       --no-start                    Generate .env and prepare directories without starting Docker
   -h, --help                        Show this help message
 
 Examples:
   ./setup.sh --backend ollama --download-model
-  ./setup.sh --backend llamacpp --download-model
+  ./setup.sh --backend ollama --download-model --gpu
+  ./setup.sh --backend llamacpp --download-model --gpu
   ./setup.sh --backend llama.cpp --model my-model.gguf
 EOF
 }
@@ -52,6 +55,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --download-model)
       DOWNLOAD_MODEL=true
+      shift
+      ;;
+    --gpu)
+      GPU=true
       shift
       ;;
     --no-start)
@@ -145,8 +152,14 @@ if [[ "$NO_START" == true ]]; then
   exit 0
 fi
 
+COMPOSE_FILES=(-f docker-compose.yml)
+if [[ "$GPU" == true ]]; then
+  COMPOSE_FILES+=(-f docker-compose.gpu.yml)
+  echo "[*] NVIDIA GPU passthrough enabled (docker-compose.gpu.yml)"
+fi
+
 echo "[*] Starting Docker Compose stack (profile: ${COMPOSE_PROFILES})..."
-docker compose --profile "$COMPOSE_PROFILES" up -d --build
+docker compose "${COMPOSE_FILES[@]}" --profile "$COMPOSE_PROFILES" up -d --build
 
 if [[ "$LLM_BACKEND" == "ollama" && "$DOWNLOAD_MODEL" == true ]]; then
   echo "[*] Pulling hermes3:8b and creating s3neo-hermes in Ollama..."

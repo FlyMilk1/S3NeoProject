@@ -4,6 +4,7 @@ import io
 import base64
 import tempfile
 import logging
+from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -165,10 +166,19 @@ async def process_text(prompt: str = Form(...)):
         "audio": audio_b64
     })
 
-if os.path.exists("/app/client"):
-    app.mount("/static", StaticFiles(directory="/app/client"), name="static")
+CLIENT_DIR = Path("/app/client") if Path("/app/client").is_dir() else Path(__file__).resolve().parent.parent / "client"
+
+if CLIENT_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(CLIENT_DIR)), name="static")
+
+@app.get("/health")
+async def health():
+    return JSONResponse({
+        "status": "ok",
+        "llm_backend": LLM_BACKEND,
+        "whisper_loaded": whisper_model is not None,
+    })
 
 @app.get("/")
 async def index():
-    client_file = "/app/client/index.html" if os.path.exists("/app/client/index.html") else "../client/index.html"
-    return FileResponse(client_file)
+    return FileResponse(str(CLIENT_DIR / "index.html"))

@@ -12,6 +12,6 @@ echo "[*] Keeping screen awake while plugged into USB..."
 adb shell svc power stayon usb
 
 echo "[*] Launching AI Companion Face in fullscreen..."
-adb shell am start -a android.intent.action.VIEW -d "http://localhost:8000"
+adb shell am start -a android.intent.action.VIEW -d "http://127.0.0.1:8000"
 
 echo "[+] S3 Neo provisioned! Tap the screen to talk to Hermes."
