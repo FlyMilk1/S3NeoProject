@@ -67,12 +67,18 @@ def extract_mood_and_clean_text(text: str):
     return mood, clean_text
 
 async def synthesize_speech_base64(text: str) -> str:
-    communicate = edge_tts.Communicate(text, TTS_VOICE)
-    audio_stream = io.BytesIO()
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            audio_stream.write(chunk["data"])
-    return base64.b64encode(audio_stream.getvalue()).decode("utf-8")
+    if not text or not text.strip():
+        return ""
+    try:
+        communicate = edge_tts.Communicate(text, TTS_VOICE)
+        audio_stream = io.BytesIO()
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                audio_stream.write(chunk["data"])
+        return base64.b64encode(audio_stream.getvalue()).decode("utf-8")
+    except Exception as e:
+        logger.error(f"Edge-TTS synthesis error: {e}")
+        return ""
 
 async def query_ollama(prompt: str) -> str:
     system_prompt = (

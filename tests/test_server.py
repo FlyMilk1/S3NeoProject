@@ -230,3 +230,72 @@ def test_text_and_voice_endpoints(monkeypatch):
             "mood": "excited",
             "audio": "ZmFrZQ==",
         }
+
+
+def test_synthesize_speech_base64_success_and_error_fallback(monkeypatch):
+    main = load_main(monkeypatch)
+
+    class SuccessCommunicate:
+        def __init__(self, text, voice):
+            self.text = text
+            self.voice = voice
+
+        async def stream(self):
+            yield {"type": "WordBoundary", "offset": 0}
+            yield {"type": "audio", "data": b"abc"}
+            yield {"type": "audio", "data": b"123"}
+
+    with patch.object(main.edge_tts, "Communicate", SuccessCommunicate):
+        encoded = asyncio.run(main.synthesize_speech_base64("Hello world"))
+    assert encoded == "YWJjMTIz"
+
+    assert asyncio.run(main.synthesize_speech_base64("   ")) == ""
+
+    class FailingCommunicate:
+        def __init__(self, text, voice):
+            pass
+
+        async def stream(self):
+            raise RuntimeError("403, message='Invalid response status'")
+            yield  # pragma: no cover
+
+    with patch.object(main.edge_tts, "Communicate", FailingCommunicate):
+        fallback = asyncio.run(main.synthesize_speech_base64("Hello world"))
+    assert fallback == ""
+
+
+def test_voice_endpoint_survives_tts_error(monkeypatch):
+    fastapi_testclient = pytest.importorskip("fastapi.testclient")
+    main = load_main(monkeypatch, LLM_BACKEND="llamacpp")
+
+    fake_segment = types.SimpleNamespace(text="hello hermes")
+    fake_whisper = MagicMock()
+    fake_whisper.transcribe.return_value = ([fake_segment], None)
+    main.whisper_model = fake_whisper
+
+    class FailingCommunicate:
+        def __init__(self, text, voice):
+            pass
+
+        async def stream(self):
+            raise RuntimeError("403 Forbidden")
+            yield  # pragma: no cover
+
+    with (
+        patch.object(main, "query_llm", new=AsyncMock(return_value="[mood: happy] Still working!")),
+        patch.object(main.edge_tts, "Communicate", FailingCommunicate),
+    ):
+        client = fastapi_testclient.TestClient(main.app)
+        voice_resp = client.post(
+            "/api/voice",
+            files={"audio": ("clip.webm", b"fake-audio-bytes", "audio/webm")},
+        )
+
+    assert voice_resp.status_code == 200
+    assert voice_resp.json() == {
+        "transcript": "hello hermes",
+        "reply": "Still working!",
+        "mood": "happy",
+        "audio": "",
+    }
+
